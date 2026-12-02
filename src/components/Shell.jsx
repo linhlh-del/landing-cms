@@ -1,6 +1,6 @@
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
-import { useContent } from '@/lib/content';
+import { siteOverrideCount, useContent } from '@/lib/content';
 import { PROJECT, PROJECTS, THEME_VARS } from '@/project';
 import { Button, useToast } from './ui';
 
@@ -38,12 +38,13 @@ export default function Shell() {
         <div className="px-5 py-4" style={{ background: PROJECT.navy }}>
           <p className="text-[11px] font-semibold uppercase tracking-widest text-white/50">CMS</p>
           <p className="font-semibold tracking-wide text-[var(--accent)]">{PROJECT.name}</p>
+          <Link to={`/${PROJECT.id}`} onClick={leave} className="block py-1 text-xs text-white underline">{PROJECT.host} · Đổi domain</Link>
           <a href={PROJECT.siteUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-white/80 hover:text-[var(--accent)] hover:underline">Mở website ↗</a>
           {others && <Link to="/" onClick={leave} className="ml-3 text-xs text-white/80 hover:text-[var(--accent)] hover:underline">Đổi dự án</Link>}
         </div>
         <nav className="flex-1 overflow-y-auto p-3">
           {NAV.filter(([, , perm]) => can(perm)).map(([to, label]) => (
-            <NavLink key={to || 'index'} to={`/${PROJECT.id}${to ? `/${to}` : ''}`} end={!to}
+            <NavLink key={to || 'index'} to={`${PROJECT.base}${to ? `/${to}` : ''}`} end={!to}
               className={({ isActive }) => `mb-0.5 flex h-9 items-center rounded-lg px-3 text-sm ${isActive ? 'bg-stone-100 font-medium text-stone-900' : 'text-stone-600 hover:bg-stone-50'}`}>
               {label}
             </NavLink>
@@ -57,6 +58,7 @@ export default function Shell() {
       </aside>
 
       <main className="min-w-0 flex-1 px-8 py-7 pb-28">
+        {can('content') && <ScopeBar />}
         <Outlet />
       </main>
 
@@ -71,6 +73,41 @@ export default function Shell() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/* trang sửa được theo domain (Nội dung, Bố cục, SEO, Thông tin chung) */
+const SCOPED = ['noi-dung', 'layout', 'seo', 'thong-tin'];
+
+/** Chọn phạm vi sửa: nội dung chung mọi domain, hoặc phần riêng domain đang mở */
+function ScopeBar() {
+  const { pathname } = useLocation();
+  const { draft, host, multiSite, scope, setScope } = useContent();
+  const page = pathname.slice(PROJECT.base.length + 1).split('/')[0];
+  if (!multiSite || !SCOPED.includes(page)) {
+    return <p className="mb-3 text-xs text-stone-500">Đang xem {PROJECT.host}. Bản nháp và thao tác đăng áp dụng cho toàn dự án {PROJECT.name}.</p>;
+  }
+  const own = siteOverrideCount(draft, host);
+  const others = (PROJECT.hosts.length - 1);
+  const btn = (id, label) => (
+    <button type="button" onClick={() => setScope(id)} aria-pressed={scope === id}
+      className={`h-8 rounded-md px-3 text-sm ${scope === id ? 'bg-white font-medium text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'}`}>
+      {label}
+    </button>
+  );
+  return (
+    <div className={`mb-5 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-2.5 ${scope === 'site' ? 'border-amber-300 bg-amber-50' : 'border-stone-200 bg-white'}`}>
+      <span className="text-xs font-medium uppercase tracking-wider text-stone-500">Phạm vi sửa</span>
+      <div className="flex rounded-lg bg-stone-100 p-0.5">
+        {btn('all', `Tất cả ${PROJECT.hosts.length} domain`)}
+        {btn('site', `Riêng ${host}${own ? ` · ${own}` : ''}`)}
+      </div>
+      <p className="min-w-0 flex-1 text-xs text-stone-600">
+        {scope === 'site'
+          ? <>Chỉ áp dụng cho <b>{host}</b>. Ô để trống = dùng nội dung chung. {others} domain khác không đổi.</>
+          : <>Áp dụng cho mọi domain, trừ các ô domain đã đặt riêng.{own ? ` ${host} đang có ${own} mục riêng.` : ''}</>}
+      </p>
     </div>
   );
 }

@@ -22,7 +22,7 @@ export default function Leads() {
   const [open, setOpen] = useState(null);
 
   const load = useCallback(async () => {
-    let query = supabase.from('cms_leads').select('*').eq('project_id', PROJECT.id)
+    let query = supabase.from('cms_leads').select('*').eq('project_id', PROJECT.id).like('page_url', PROJECT.siteUrl + '/%')
       .gte('created_at', new Date(Date.now() - days * 864e5).toISOString())
       .order('created_at', { ascending: false }).limit(1000);
     if (status) query = query.eq('status', status);
@@ -37,6 +37,7 @@ export default function Leads() {
   useEffect(() => {
     const ch = supabase.channel(`leads-${PROJECT.id}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'cms_leads', filter: `project_id=eq.${PROJECT.id}` }, (p) => {
+        if (!p.new.page_url?.startsWith(PROJECT.siteUrl + '/')) return;
         setRows((r) => [p.new, ...(r || [])]);
         toast(`Lead mới: ${p.new.name} — ${p.new.phone}`, 'blue');
       })

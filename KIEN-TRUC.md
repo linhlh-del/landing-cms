@@ -10,7 +10,7 @@
 
 - **Một CMS cho mọi dự án.** Người dùng đăng nhập Google, chọn dự án, sửa nội dung, rồi bấm **Đăng**.
 - **Website là HTML tĩnh.** Mỗi landing page là React + Vite, được prerender thành HTML tĩnh để giữ SEO. Website **không gọi CMS khi khách xem trang**: nội dung CMS được lấy **lúc build** và đóng vào HTML. Ảnh CMS được tải về domain của website rồi tối ưu sang AVIF/WebP.
-- **Mỗi dự án chạy nhiều domain**, mỗi domain có một bản build riêng (canonical, sitemap và thẻ Google riêng). Thẻ Google đặt được cho **tất cả domain** hoặc **riêng từng domain**.
+- **Mỗi dự án chạy nhiều domain**, mỗi domain có một bản build riêng (canonical, sitemap và thẻ Google riêng). Thẻ Google **và nội dung (chữ, ảnh, danh sách, SEO, bố cục, thông tin chung)** đặt được cho **tất cả domain** hoặc **riêng từng domain** (mục 5.6).
 - **Đăng là build lại website.** Bấm Đăng sẽ gọi Edge Function `cms-admin`, rồi tới deploy hook trên VPS, rồi chạy `npm run build:release`. Lệnh này build từng domain vào một thư mục release mới và đổi symlink `current`, nên website không gián đoạn. Domain nào build lỗi thì giữ nguyên bản đang chạy.
 
 ---
@@ -205,6 +205,31 @@ Cuối trang có **bảng tổng hợp** cho biết mã nào đang có hiệu l�
 | Đăng & lịch sử | Danh sách thay đổi so với bản đang chạy, Đăng, trạng thái build từ VPS + log, **trạng thái website** (so mã băm `cms-status.json`), khôi phục phiên bản cũ |
 | Thành viên / Nhật ký | Owner thêm thành viên + vai trò; nhật ký thao tác |
 
+### 5.6 Nội dung riêng từng domain
+
+Trên các trang **Nội dung & ảnh**, **Bố cục section**, **SEO từng trang**, **Thông tin chung** có thanh **Phạm vi sửa**
+(chỉ hiện khi dự án có hơn một domain):
+
+- **Tất cả domain**: sửa nội dung chung, như trước.
+- **Riêng `<domain đang mở>`**: sửa lớp ghi đè `content.sites["<domain>"]`. Ô để trống = dùng nội dung chung (hiện chữ mờ / ảnh chung,
+  nhãn "Theo bản chung"). Nút "Dùng ảnh chung" / "Dùng danh sách chung" / "Dùng bố cục chung" xoá phần riêng.
+- Số trên nút "Riêng …" = số mục domain đó đang đặt riêng. Trang Đăng liệt kê thay đổi riêng domain dạng `<domain> · seo./`.
+
+Quy tắc gộp lúc build domain X (`src/cms/site-content.js` → `resolveSiteContent`, chép giống hệt ở mỗi landing và ở `landing-cms/src/lib/site-content.js`):
+
+| Nhóm | Gộp |
+|---|---|
+| `texts` | theo khoá; `{ vi, en }` gộp theo từng ngôn ngữ |
+| `images`, `settings` | theo khoá |
+| `lists` | theo danh sách — danh sách riêng thay **cả** danh sách chung (bắt đầu sửa từ bản chung) |
+| `seo` | theo trang, rồi theo trường (title / description / ogImage, từng ngôn ngữ) |
+| `layout` | theo trường `order` / `hidden` / `variants` |
+
+`head` / `lead` không nằm trong `sites` (thẻ head riêng domain ở `head.sites`, chỉ owner). `cms-admin` từ chối đăng nếu `sites[*]`
+chứa nhóm khác 6 nhóm trên; website cũng bỏ qua nhóm lạ. `fetch-cms.mjs` tải cả ảnh trong `sites[*]` về domain website.
+
+Gợi ý SEO: các domain vệ tinh nên có ít nhất title, description, H1/hero và đoạn giới thiệu riêng để không bị coi là trùng lặp nội dung.
+
 ---
 
 ## 6. Hợp đồng dữ liệu
@@ -223,7 +248,8 @@ Cuối trang có **bảng tổng hợp** cho biết mã nào đang có hiệu l�
                 "googleVerification", "facebookVerification", "zaloVerification", "bingVerification",
                 "customHead", "customBodyStart",
                 "sites": { "<domain>": { /* cùng các khoá trên */ } } },
-  "lead":     { "endpoint" }
+  "lead":     { "endpoint" },
+  "sites":    { "<domain>": { "texts"?, "images"?, "lists"?, "seo"?, "settings"?, "layout"? } }  // ghi đè riêng domain (5.6)
 }
 ```
 
@@ -278,5 +304,5 @@ Máy chủ demo không có trong bản build production (chỉ gắn khi `serve`
 
 - Mặt bằng căn hộ Norton (`collections[].units[].plans[]`, lồng 3 tầng) chưa là danh sách sửa được.
 - Bài tin tức QTOPIA (mỗi bài có route `/tin-tuc/<id>`) chưa thêm/bớt được từ CMS.
-- Toàn bộ `cms-content.json` (kể cả thẻ head của mọi domain) được nhúng vào JS của website. Dữ liệu này đều công khai, chỉ làm bundle to thêm.
+- Toàn bộ `cms-content.json` (kể cả thẻ head và nội dung riêng của mọi domain) được nhúng vào JS của website. Dữ liệu này đều công khai, chỉ làm bundle to thêm.
 - Đăng sẽ build lại **mọi domain** của dự án (mất vài phút với norton / qtopia).

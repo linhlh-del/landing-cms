@@ -26,11 +26,11 @@ export default function Dashboard() {
   const [error, setError] = useState('');
 
   const loadSummary = useCallback(async () => {
-    const { data, error: e } = await supabase.rpc('cms_analytics_summary', { p: PROJECT.id, since: since(range) });
+    const { data, error: e } = await supabase.rpc('cms_domain_summary', { domain_host: PROJECT.host, p: PROJECT.id, since: since(range) });
     if (e) setError(e.message); else { setSum(data); setError(''); }
   }, [range]);
   const loadLive = useCallback(async () => {
-    const { data } = await supabase.rpc('cms_analytics_live', { p: PROJECT.id });
+    const { data } = await supabase.rpc('cms_domain_live', { domain_host: PROJECT.host, p: PROJECT.id });
     if (data) setLive(data);
   }, []);
 
@@ -46,6 +46,7 @@ export default function Dashboard() {
   useEffect(() => {
     const ch = supabase.channel(`events-${PROJECT.id}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'cms_events', filter: `project_id=eq.${PROJECT.id}` }, (p) => {
+        if (p.new.site_host !== PROJECT.host) return;
         if (p.new.type !== 'heartbeat') setFeed((f) => [p.new, ...f].slice(0, 30));
         /* gộp nhiều event liên tiếp thành 1 lần tải lại số online */
         clearTimeout(liveTimer.current);

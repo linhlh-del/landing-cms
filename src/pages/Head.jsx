@@ -61,7 +61,7 @@ function effective(head, domain, k) {
 export default function Head() {
   const { schema, get, set } = useContent();
   const domains = domainsOf(schema);
-  const [scope, setScope] = useState(ALL);
+  const [scope, setScope] = useState(PROJECT.host);
   const head = get(['head']) || {};
   const domain = domains.find((d) => d.host === scope);
   const base = scope === ALL ? ['head'] : ['head', 'sites', scope];

@@ -6,13 +6,14 @@ import { Button, useToast } from './ui';
  * Chọn ảnh cho 1 vị trí: tải ảnh mới (tự nén WebP) hoặc chọn từ thư viện; nhập alt (bắt buộc cho SEO).
  * value: { src, alt } | undefined (undefined = dùng ảnh mặc định của website)
  * alt / onAlt: khi website khai báo altKey, alt được lưu thành chữ (texts[altKey]) thay vì trong value.alt
+ * siteScope: đang sửa phần riêng một domain · inherited: ảnh chung của mọi domain (hiện khi chưa có ảnh riêng)
  */
-export default function ImagePicker({ spec, value, onChange, altDefault, alt, onAlt }) {
+export default function ImagePicker({ spec, value, onChange, altDefault, alt, onAlt, inherited, siteScope = false }) {
   const toast = useToast();
   const input = useRef(null);
   const [busy, setBusy] = useState(false);
   const [library, setLibrary] = useState(null);
-  const current = value?.src || siteImage(spec.default);
+  const current = value?.src || inherited?.src || siteImage(spec.default);
   const overridden = Boolean(value?.src);
 
   const onFile = async (file) => {
@@ -38,7 +39,8 @@ export default function ImagePicker({ spec, value, onChange, altDefault, alt, on
           <p className="text-sm font-medium text-stone-800">{spec.label}</p>
           {spec.hint && <p className="text-xs text-stone-400">{spec.hint}</p>}
         </div>
-        {overridden && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">Đã thay</span>}
+        {overridden && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">{siteScope ? 'Ảnh riêng domain' : 'Đã thay'}</span>}
+        {!overridden && siteScope && <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-500">Theo bản chung</span>}
       </div>
 
       <div className="grid gap-4 md:grid-cols-[220px_1fr]">
@@ -59,7 +61,7 @@ export default function ImagePicker({ spec, value, onChange, altDefault, alt, on
             <input ref={input} type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
             <Button size="sm" onClick={() => input.current?.click()} disabled={busy}>{busy ? 'Đang nén & tải…' : 'Tải ảnh mới'}</Button>
             <Button size="sm" variant="secondary" onClick={() => setLibrary(library ? null : 'open')}>Chọn từ thư viện</Button>
-            {overridden && <Button size="sm" variant="ghost" onClick={() => onChange(undefined)}>Dùng ảnh mặc định</Button>}
+            {overridden && <Button size="sm" variant="ghost" onClick={() => onChange(undefined)}>{siteScope ? 'Dùng ảnh chung' : 'Dùng ảnh mặc định'}</Button>}
           </div>
           {spec.ratio && <p className="text-xs text-stone-400">Tỉ lệ khuyến nghị {spec.ratio}. Ảnh được nén WebP, cạnh dài tối đa 2400px.</p>}
         </div>

@@ -16,6 +16,8 @@ import { Badge, Button, Field } from '@/components/ui';
  *   Trường để trống của phần tử gốc → website dùng giá trị mặc định của phần tử đó.
  * Khoá phẳng cũ (texts["site.lifestyle.0.title"], images["site.lifestyle.0.image"]) được gộp vào danh sách
  * ở lần sửa đầu tiên rồi xoá, để website không áp hai lần.
+ * Sửa RIÊNG một domain (sites[host].lists[key]): danh sách bắt đầu từ bản chung; sửa bất kỳ mục nào → domain giữ
+ * bản riêng của CẢ danh sách (website thay cả mảng). "Dùng danh sách chung" xoá bản riêng.
  */
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -49,9 +51,10 @@ export function flatEdits(spec, draft) {
 }
 
 export default function ListEditor({ spec, lang, langs }) {
-  const { draft, set } = useContent();
-  const items = currentItems(spec, draft);
-  const overridden = Array.isArray(draft?.lists?.[spec.key]);
+  const { draft, view, set, siteMode } = useContent();
+  const own = view?.lists?.[spec.key];
+  const overridden = Array.isArray(own);
+  const items = siteMode && overridden ? own : currentItems(spec, draft);
   const [open, setOpen] = useState(() => new Set());
   const max = spec.max ?? 60;
   const min = spec.min ?? 0;
@@ -59,6 +62,7 @@ export default function ListEditor({ spec, lang, langs }) {
 
   /* ghi cả danh sách; xoá khoá phẳng cũ cùng tiền tố (đã gộp vào danh sách) */
   const commit = (next) => {
+    if (siteMode) { set(['lists', spec.key], next); return; } // set đang trỏ vào sites[host] — không đụng khoá phẳng chung
     const pre = prefixOf(spec);
     for (const g of ['texts', 'images']) {
       const bucket = draft?.[g] || {};
@@ -70,6 +74,10 @@ export default function ListEditor({ spec, lang, langs }) {
     set(['lists', spec.key], next);
   };
   const reset = () => {
+    if (siteMode) {
+      if (window.confirm(`Bỏ danh sách riêng của domain này và dùng danh sách chung "${spec.label}"?`)) set(['lists', spec.key], undefined);
+      return;
+    }
     if (!window.confirm(`Bỏ mọi thay đổi của "${spec.label}" và dùng danh sách mặc định của website?`)) return;
     const pre = prefixOf(spec);
     for (const g of ['texts', 'images']) {
@@ -116,12 +124,13 @@ export default function ListEditor({ spec, lang, langs }) {
         <div>
           <h2 className="text-sm font-semibold text-stone-800">
             {spec.label} <span className="font-normal text-stone-400">· {items.length} {itemLabel.toLowerCase()}</span>
-            {overridden && <span className="ml-2"><Badge tone="amber">Đã tuỳ chỉnh</Badge></span>}
+            {overridden && <span className="ml-2"><Badge tone="amber">{siteMode ? 'Riêng domain' : 'Đã tuỳ chỉnh'}</Badge></span>}
+            {siteMode && !overridden && <span className="ml-2"><Badge>Theo bản chung</Badge></span>}
           </h2>
           {spec.hint && <p className="mt-0.5 text-xs text-stone-400">{spec.hint}</p>}
         </div>
         <div className="flex gap-2">
-          {overridden && <Button size="sm" variant="ghost" onClick={reset}>Dùng danh sách mặc định</Button>}
+          {overridden && <Button size="sm" variant="ghost" onClick={reset}>{siteMode ? 'Dùng danh sách chung' : 'Dùng danh sách mặc định'}</Button>}
           <Button size="sm" onClick={add} disabled={items.length >= max}>+ Thêm {itemLabel.toLowerCase()}</Button>
         </div>
       </header>

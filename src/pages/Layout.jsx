@@ -7,19 +7,21 @@ import { Badge, Button, Card, Empty, PageHeader } from '@/components/ui';
  * Section "locked" (vd. Hero, form đăng ký) luôn hiển thị và giữ vị trí.
  */
 export default function Layout() {
-  const { schema, schemaError, get, set } = useContent();
+  const { schema, schemaError, get, set, base, siteMode } = useContent();
+  /* riêng domain: trường chưa đặt riêng → theo bố cục chung; sửa một trường → domain giữ bản riêng của trường đó */
+  const read = (k) => get(['layout', k]) ?? base(['layout', k]);
   if (schemaError) return <Empty>{schemaError}</Empty>;
   if (!schema) return <p className="text-sm text-stone-500">Đang tải…</p>;
 
   const all = schema.sections.filter((s) => s.inLayout !== false);
   const byId = Object.fromEntries(all.map((s) => [s.id, s]));
-  const saved = get(['layout', 'order']) || [];
+  const saved = read('order') || [];
   /* thứ tự = thứ tự đã lưu (bỏ id không còn tồn tại) + section mới thêm vào cuối theo mặc định */
   const order = [...saved.filter((id) => byId[id]), ...all.map((s) => s.id).filter((id) => !saved.includes(id))];
-  const hidden = new Set(get(['layout', 'hidden']) || []);
-  const variants = get(['layout', 'variants']) || {};
+  const hidden = new Set(read('hidden') || []);
+  const variants = read('variants') || {};
 
-  const setOrder = (next) => set(['layout', 'order'], next.join() === all.map((s) => s.id).join() ? undefined : next);
+  const setOrder = (next) => set(['layout', 'order'], !siteMode && next.join() === all.map((s) => s.id).join() ? undefined : next);
   const move = (i, dir) => {
     const j = i + dir;
     if (j < 0 || j >= order.length || byId[order[i]].locked || byId[order[j]].locked) return;
@@ -30,12 +32,12 @@ export default function Layout() {
   const toggle = (id) => {
     const next = new Set(hidden);
     next.has(id) ? next.delete(id) : next.add(id);
-    set(['layout', 'hidden'], next.size ? [...next] : undefined);
+    set(['layout', 'hidden'], next.size || siteMode ? [...next] : undefined);
   };
   const setVariant = (s, v) => {
     const next = { ...variants, [s.id]: v };
-    if (v === s.variants[0].id) delete next[s.id];
-    set(['layout', 'variants'], Object.keys(next).length ? next : undefined);
+    if (!siteMode && v === s.variants[0].id) delete next[s.id]; // riêng domain: giữ rõ biến thể mặc định để không kế thừa bản chung
+    set(['layout', 'variants'], Object.keys(next).length || siteMode ? next : undefined);
   };
 
   return (
@@ -43,7 +45,7 @@ export default function Layout() {
       <PageHeader
         title="Bố cục section"
         description="Bật/tắt, đổi thứ tự và chọn kiểu hiển thị có sẵn cho các section trang chủ. Section ẩn vẫn giữ nội dung để bật lại bất cứ lúc nào."
-        actions={<Button variant="secondary" onClick={() => { set(['layout'], undefined); }}>Về bố cục mặc định</Button>}
+        actions={<Button variant="secondary" onClick={() => { set(['layout'], undefined); }}>{siteMode ? 'Dùng bố cục chung' : 'Về bố cục mặc định'}</Button>}
       />
       <Card>
         <ol className="flex flex-col divide-y divide-stone-100">

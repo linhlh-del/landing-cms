@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { AuthProvider, ProjectRoleProvider, useAuth } from '@/lib/auth';
 import { ContentProvider } from '@/lib/content';
 import { ToastProvider } from '@/components/ui';
@@ -35,13 +35,24 @@ export const ROUTES = [
 
 /** Cây giao diện của một dự án: chọn PROJECT trước khi render, key = id để mọi state/effect làm lại khi đổi dự án */
 function ProjectScope() {
-  const { project } = useParams();
+  const { project, host } = useParams();
   const { roles } = useAuth();
   if (!PROJECTS.some((p) => p.id === project) || !roles[project]) return <Navigate to="/" replace />;
-  selectProject(project);
+  const entry = PROJECTS.find((p) => p.id === project);
+  if (!host) return (
+    <main className="mx-auto max-w-3xl px-6 py-12">
+      <Link to="/" className="text-sm underline">← Chọn dự án</Link>
+      <h1 className="my-5 text-2xl font-semibold">{entry.name} · Chọn domain</h1>
+      <div className="grid gap-3 sm:grid-cols-2">{entry.hosts.map((domain) => (
+        <Link key={domain} to={`/${project}/domain/${domain}`} className="rounded-xl border bg-white p-4 hover:border-stone-500">{domain}</Link>
+      ))}</div>
+    </main>
+  );
+  if (!entry.hosts.includes(host)) return <Navigate to={`/${project}`} replace />;
+  selectProject(project, host);
   return (
-    <ProjectRoleProvider projectId={project} key={project}>
-      <ContentProvider key={project}>
+    <ProjectRoleProvider projectId={project} key={PROJECT.base}>
+      <ContentProvider key={PROJECT.base}>
         <ProjectRoutes />
       </ContentProvider>
     </ProjectRoleProvider>
@@ -50,7 +61,7 @@ function ProjectScope() {
 
 function ProjectRoutes() {
   const { can } = useAuth();
-  const base = `/${PROJECT.id}`;
+  const base = PROJECT.base;
   return (
     <Routes>
       <Route element={<Shell />}>
@@ -71,6 +82,7 @@ function Gate() {
   return (
     <Routes>
       <Route path="/" element={<Projects />} />
+      <Route path="/:project/domain/:host/*" element={<ProjectScope />} />
       <Route path="/:project/*" element={<ProjectScope />} />
     </Routes>
   );

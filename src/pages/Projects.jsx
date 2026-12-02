@@ -1,4 +1,4 @@
-import { Link, Navigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import { PROJECTS } from '@/project';
 
@@ -6,7 +6,7 @@ import { PROJECTS } from '@/project';
 export default function Projects() {
   const { roles, email, signOut } = useAuth();
   const mine = PROJECTS.filter((p) => roles[p.id]);
-  if (mine.length === 1) return <Navigate to={`/${mine[0].id}`} replace />;
+
   return (
     <div className="min-h-screen bg-stone-50 px-6 py-12 text-stone-800">
       <div className="mx-auto max-w-3xl">
@@ -20,7 +20,7 @@ export default function Projects() {
                 <span className="h-10 w-10 shrink-0 rounded-lg" style={{ background: `linear-gradient(135deg, ${p.navy} 50%, ${p.accent} 50%)` }} />
                 <span className="min-w-0">
                   <span className="block font-medium text-stone-900">{p.name}</span>
-                  <span className="block truncate text-xs text-stone-500">{p.siteUrl.replace(/^https?:\/\//, '')} · {roles[p.id]}</span>
+                  <span className="block truncate text-xs text-stone-500">{p.hosts.length} domain · {roles[p.id]}</span>
                 </span>
               </Link>
             </li>

@@ -6,7 +6,7 @@ import { PROJECT } from '@/project';
 
 /** Title / description / ảnh chia sẻ của từng trang — kèm bộ đếm theo checklist (title ≤ 60, description 150–160) */
 export default function Seo() {
-  const { schema, schemaError, get, set } = useContent();
+  const { schema, schemaError, get, set, base, siteMode } = useContent();
   const langs = schema?.langs || ['vi'];
   const [lang, setLang] = useState(langs[0]);
   if (schemaError) return <Empty>{schemaError}</Empty>;
@@ -19,12 +19,14 @@ export default function Seo() {
     <>
       <PageHeader
         title="SEO từng trang"
-        description="Title ≤ 60 ký tự, đặt từ khoá chính trước. Description 150–160 ký tự: có địa danh, số liệu và lời kêu gọi hành động."
+        description={`${siteMode ? 'Đang sửa SEO RIÊNG của domain này — để trống = dùng SEO chung. Mỗi domain nên có title/description khác nhau để tránh trùng lặp. ' : ''}Title ≤ 60 ký tự, đặt từ khoá chính trước. Description 150–160 ký tự: có địa danh, số liệu và lời kêu gọi hành động.`}
         actions={multi && <Tabs value={lang} onChange={setLang} items={langs.map((l) => [l, l.toUpperCase()])} />}
       />
       <div className="flex flex-col gap-6">
         {schema.seo.map((page) => {
-          const def = (multi ? page.default?.[lang] : page.default) || {};
+          const code = (multi ? page.default?.[lang] : page.default) || {};
+          /* chữ mờ: SEO chung (khi sửa riêng domain) → mặc định trong code */
+          const def = { title: base(path(page.path, 'title')) || code.title, description: base(path(page.path, 'description')) || code.description };
           const title = get(path(page.path, 'title')) || '';
           const desc = get(path(page.path, 'description')) || '';
           const url = PROJECT.siteUrl + (lang !== langs[0] ? `/${lang}` : '') + (page.path === '/' ? (lang !== langs[0] ? '' : '/') : page.path);
@@ -48,7 +50,7 @@ export default function Seo() {
                 <div className="mt-5">
                   <ImagePicker
                     spec={{ key: 'og', label: 'Ảnh chia sẻ Facebook / Zalo (og:image)', default: page.defaultOgImage, ratio: '1200×630', hint: 'Để trống = ảnh chia sẻ mặc định của website.' }}
-                    value={get(['seo', page.path, 'ogImage'])}
+                    value={get(['seo', page.path, 'ogImage'])} inherited={base(['seo', page.path, 'ogImage'])} siteScope={siteMode}
                     onChange={(v) => set(['seo', page.path, 'ogImage'], v)}
                   />
                 </div>

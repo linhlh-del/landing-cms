@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { DEMO, demoFetch, supabase, audit } from './supabase';
 import { useAuth } from './auth';
 import { PROJECT } from '@/project';
+import { SITE_GROUPS, siteHost } from './site-content';
 
 /*
  * Cấu trúc nội dung (draft / published) — website đọc lúc build:
@@ -13,8 +14,12 @@ import { PROJECT } from '@/project';
  *   head:     { gtmId, ga4Id, googleAdsId, fbPixelId, tiktokPixelId, googleVerification, facebookVerification,
  *               zaloVerification, bingVerification, customHead, customBodyStart },
  *   settings: { "<key>": "giá trị" },
- *   lead:     { endpoint }
+ *   lead:     { endpoint },
+ *   sites:    { "<domain>": { texts?, images?, lists?, seo?, settings?, layout? } }   // nội dung RIÊNG một domain
  * }
+ * Phạm vi sửa (scope): 'all' = nội dung chung mọi domain; 'site' = lớp riêng của domain đang mở (sites[host]).
+ * Ở phạm vi 'site', get/set tự trỏ vào sites[host]; base(path) trả giá trị chung để hiện thành chữ mờ (kế thừa).
+ * Website gộp: riêng domain → chung → mặc định trong code (src/cms/site-content.js, giống ./site-content.js).
  * Khoá không có trong draft → website dùng giá trị mặc định trong code (schema.default).
  */
 
@@ -37,10 +42,41 @@ function setIn(obj, path, value) {
   return next;
 }
 
-/** Danh sách khoá khác nhau giữa 2 bản (để xem trước khi đăng) */
+/* bỏ object rỗng lồng nhau (mảng giữ nguyên: danh sách rỗng là có chủ đích) */
+function compact(v) {
+  if (v == null || typeof v !== 'object' || Array.isArray(v)) return v;
+  const out = {};
+  for (const [k, x] of Object.entries(v)) {
+    const c = compact(x);
+    if (c !== undefined && !(c && typeof c === 'object' && !Array.isArray(c) && !Object.keys(c).length)) out[k] = c;
+  }
+  return out;
+}
+
+/** Bỏ nhóm / domain rỗng trong sites để "xoá hết phần riêng" = không còn khác biệt với bản đã lưu */
+function pruneSites(d) {
+  if (!d?.sites) return d;
+  const sites = compact(d.sites);
+  const next = { ...d };
+  if (Object.keys(sites).length) next.sites = sites; else delete next.sites;
+  return next;
+}
+
+/** Số khoá riêng của một domain (để hiện trên nút chọn phạm vi) */
+export function siteOverrideCount(d, host) {
+  const o = d?.sites?.[host] || {};
+  return SITE_GROUPS.reduce((n, g) => n + Object.keys(o[g] || {}).length, 0);
+}
+
+/** Danh sách khoá khác nhau giữa 2 bản (để xem trước khi đăng); phần riêng domain hiện là "<domain> · nhóm.khoá" */
 export function diffKeys(a = {}, b = {}) {
   const out = [];
+  const sa = a.sites || {}, sb = b.sites || {};
+  for (const host of new Set([...Object.keys(sa), ...Object.keys(sb)])) {
+    for (const k of diffKeys(sa[host] || {}, sb[host] || {})) out.push(`${host} · ${k}`);
+  }
   for (const group of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (group === 'sites') continue;
     const x = a[group] || {}, y = b[group] || {};
     if (typeof x !== 'object' || typeof y !== 'object' || Array.isArray(x)) {
       if (JSON.stringify(x) !== JSON.stringify(y)) out.push(group);
@@ -98,8 +134,22 @@ export function ContentProvider({ children }) {
     return () => window.removeEventListener('beforeunload', fn);
   }, [dirty]);
 
-  const set = useCallback((path, value) => setDraft((d) => setIn(d || {}, path, value)), []);
-  const get = useCallback((path) => getIn(draft, path), [draft]);
+  /* phạm vi sửa: chỉ có ý nghĩa khi dự án chạy nhiều domain */
+  const host = siteHost(PROJECT.host);
+  const multiSite = Boolean(PROJECT.siteContent) && (PROJECT.hosts || []).length > 1;
+  const [scope, setScope] = useState('all');
+  const siteMode = multiSite && scope === 'site';
+  const prefix = useMemo(() => (siteMode ? ['sites', host] : []), [siteMode, host]);
+
+  const set = useCallback(
+    (path, value) => setDraft((d) => (prefix.length ? pruneSites(setIn(d || {}, [...prefix, ...path], value)) : setIn(d || {}, path, value))),
+    [prefix],
+  );
+  const get = useCallback((path) => getIn(draft, [...prefix, ...path]), [draft, prefix]);
+  /** giá trị chung (kế thừa) khi đang sửa riêng domain; ở phạm vi chung → undefined */
+  const base = useCallback((path) => (siteMode ? getIn(draft, path) : undefined), [draft, siteMode]);
+  /** khối nội dung đang sửa: draft (chung) hoặc draft.sites[host] (riêng) */
+  const view = siteMode ? draft?.sites?.[host] || {} : draft;
 
   /* Lưu nháp có kiểm tra xung đột: chỉ ghi nếu không ai lưu chen giữa */
   const save = useCallback(async () => {
@@ -134,7 +184,10 @@ export function ContentProvider({ children }) {
 
   const discard = useCallback(() => setDraft(clone(row?.draft || {})), [row]);
 
-  const value = { row, draft, schema, schemaError, dirty, saving, get, set, save, discard, reload: load };
+  const value = {
+    row, draft, view, schema, schemaError, dirty, saving, get, set, base, save, discard, reload: load,
+    host, multiSite, scope: siteMode ? 'site' : 'all', siteMode, setScope,
+  };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

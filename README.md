@@ -35,7 +35,7 @@ CMS_SUPABASE_URL=http://localhost:5190/__demo CMS_SUPABASE_ANON_KEY=demo npm run
 
 1. `src/project.js` → thêm vào `PROJECTS` (id, tên, domain chính, màu).
 2. `cms-supabase`: migration đăng ký project + owner, thêm id vào `PROJECTS` trong `supabase/functions/_shared/util.ts`, deploy lại `cms-admin` và `collect`.
-3. Website: `scripts/fetch-cms.mjs`, `scripts/cms-head.mjs`, `src/cms/lists-core.js` (chép từ norton-park — 3 file giống hệt nhau giữa các dự án), xuất `cms-schema.json` (+ `domains`) và `cms-status.json`.
+3. Website: `scripts/fetch-cms.mjs`, `scripts/cms-head.mjs`, `src/cms/lists-core.js`, `src/cms/site-content.js` (chép từ norton-park — giống hệt nhau giữa các dự án; `site-content.js` cũng giống `landing-cms/src/lib/site-content.js`), gọi `resolveSiteContent(nội dung, host của VITE_SITE_URL)` trong `src/cms/content.js`, xuất `cms-schema.json` (+ `domains`) và `cms-status.json`.
 
 ## Hợp đồng nội dung (bổ sung so với `qtopia-cms/SCHEMA-FORMAT.md`)
 
@@ -77,3 +77,12 @@ Website gộp lúc build từng domain (`resolveHead` trong `scripts/cms-head.mj
 mã ID: riêng domain → tất cả domain → biến môi trường của domain (`sites/<domain>/site.env`: `VITE_GTM_ID`, `VITE_GA4_ID`, `VITE_GSC_VERIFICATION`);
 `customHead` / `customBodyStart`: mã chung rồi nối thêm mã riêng. Chỉ owner sửa được (`cms-admin` chặn mọi thay đổi `head`).
 Schema có `domains: [{ host, env }]` (sinh từ `sites/*/site.env`) để CMS hiện tab từng domain và mã đang kế thừa.
+
+### Nội dung riêng từng domain — `sites`
+
+```jsonc
+"sites": { "nortonparkhome.vn": { "seo": { "/": { "vi": { "title": "…" } } }, "texts": { "hero.title1": { "vi": "…" } }, "lists": { "site.faq": [ … ] } } }
+```
+
+Thanh **Phạm vi sửa** (Tất cả domain / Riêng domain) trên trang Nội dung, Bố cục, SEO, Thông tin chung. Website gộp lúc build:
+riêng domain → chung → mặc định trong code (`resolveSiteContent` trong `src/cms/site-content.js`). Chi tiết: `KIEN-TRUC.md` mục 5.6.
